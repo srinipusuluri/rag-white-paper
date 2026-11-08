@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+numpy
+scikit-learn
+networkx
+pypdf
+python-multipart
+# optional, enable neural embeddings / cross-encoder reranking:
+# sentence-transformers

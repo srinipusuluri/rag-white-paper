@@ -1,0 +1,45 @@
+\begin{table}[!htbp]\centering\small
+\caption{Retrieval architectures on the 124-document corpus (18 questions, BGE-small embeddings, top-$k$=4). Mean over questions; Context Recall shows a 95\% bootstrap CI. Latency is the mean of a single warm run per question, so only coarse differences are meaningful.}\label{tab:arch}
+\begin{tabular}{@{}lccccr@{}}\toprule
+Architecture & Hit@4 & Complete & MRR & Context Recall [95\% CI] & ms \\\midrule
+Naive (dense) & 0.83 & 0.67 & 0.78 & 0.75 [0.56, 0.92] & 61 \\
+Sparse (BM25) & 0.78 & 0.61 & 0.74 & 0.71 [0.52, 0.89] & 0 \\
+Hybrid (RRF) & 0.89 & 0.72 & 0.77 & 0.82 [0.66, 0.95] & 65 \\
+Hybrid + lexical rerank & 0.83 & 0.61 & 0.75 & 0.74 [0.56, 0.91] & 68 \\
+Hybrid + cross-encoder & 1.00 & 0.83 & 0.94 & 0.94 [0.86, 1.00] & 186 \\
+Graph (PPR) & 0.94 & 0.94 & 0.79 & 0.94 [0.83, 1.00] & 215 \\
+Advanced (default preset) & 0.83 & 0.61 & 0.74 & 0.74 [0.56, 0.90] & 371 \\
+Advanced + cross-encoder & 1.00 & 0.83 & 0.94 & 0.94 [0.86, 1.00] & 369 \\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[!htbp]\centering\small
+\caption{Effect of the embedding model: mean Context Recall (and Complete in parentheses) per architecture. Sparse retrieval does not use embeddings, so its row is constant.}\label{tab:emb}
+\begin{tabular}{@{}lccc@{}}\toprule Architecture & TF-IDF+LSA & MiniLM-L6 & BGE-small \\\midrule
+Naive (dense) & 0.71 (0.61) & 0.82 (0.72) & 0.75 (0.67) \\
+Sparse (BM25) & 0.71 (0.61) & 0.71 (0.61) & 0.71 (0.61) \\
+Hybrid (RRF) & 0.71 (0.61) & 0.82 (0.72) & 0.82 (0.72) \\
+Hybrid + lexical rerank & 0.69 (0.56) & 0.69 (0.56) & 0.74 (0.61) \\
+Graph (PPR) & 0.70 (0.67) & 0.83 (0.83) & 0.94 (0.94) \\
+Advanced (default preset) & 0.69 (0.56) & 0.74 (0.61) & 0.74 (0.61) \\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[!htbp]\centering\small
+\caption{Context Recall by question type (6 questions each; BGE-small). Differences within a type are based on only six questions.}\label{tab:type}
+\begin{tabular}{@{}lccc@{}}\toprule Architecture & Keyword & Semantic & Multi-hop \\\midrule
+Naive (dense) & 0.83 & 0.67 & 0.75 \\
+Sparse (BM25) & 1.00 & 0.33 & 0.81 \\
+Hybrid (RRF) & 1.00 & 0.67 & 0.81 \\
+Hybrid + lexical rerank & 1.00 & 0.50 & 0.72 \\
+Hybrid + cross-encoder & 1.00 & 1.00 & 0.81 \\
+Graph (PPR) & 1.00 & 0.83 & 1.00 \\
+Advanced (default preset) & 1.00 & 0.50 & 0.72 \\
+Advanced + cross-encoder & 1.00 & 1.00 & 0.81 \\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[!htbp]\centering\small
+\caption{Paired bootstrap comparisons against the hybrid (RRF) baseline on Context Recall (BGE-small, 10{,}000 resamples). $\Delta$ is the mean per-question difference; $p$ is a two-sided bootstrap $p$-value (unadjusted for multiple comparisons).}\label{tab:paired}
+\begin{tabular}{@{}lcc@{}}\toprule Method & $\Delta$ Context Recall [95\% CI] & $p$ \\\midrule
+Naive (dense) & -0.07 [-0.20, +0.00] & 0.244 \\
+Sparse (BM25) & -0.11 [-0.28, +0.00] & 0.251 \\
+Hybrid + lexical rerank & -0.08 [-0.22, +0.00] & 0.244 \\
+Hybrid + cross-encoder & +0.11 [+0.00, +0.28] & 0.255 \\
+Graph (PPR) & +0.12 [+0.02, +0.25] & 0.051 \\
+Advanced (default) & -0.08 [-0.22, +0.00] & 0.245 \\
+\bottomrule\end{tabular}\end{table}

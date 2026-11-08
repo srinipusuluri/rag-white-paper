@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RAG Lab</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#1c2128;--mute:#667085;--line:#e3e6eb;--acc:#3b5bdb;--acc2:#e8edff;--good:#2b8a3e;--warn:#e67700;--bad:#c92a2a;--bar:#9db4ff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14171c;--panel:#1c2027;--ink:#e6e9ee;--mute:#98a2b3;--line:#2c323b;--acc:#7c93ff;--acc2:#252c47;--good:#69db7c;--warn:#ffa94d;--bad:#ff8787;--bar:#4c63c9;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:16px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header h1{font-size:16px;margin:0}
+header .sp{flex:1}
+.pill{background:var(--acc2);color:var(--acc);border-radius:99px;padding:2px 10px;font-size:12px;white-space:nowrap}
+.layout{display:grid;grid-template-columns:350px 1fr;min-height:calc(100vh - 49px)}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:12px;overflow:auto;max-height:calc(100vh - 49px);position:sticky;top:49px}
+main{padding:16px;min-width:0}
+@media(max-width:860px){.layout{grid-template-columns:1fr}aside{position:static;max-height:none}}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:5px 11px}
+button:hover{border-color:var(--acc)}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button.sm{padding:2px 8px;font-size:12px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 7px;width:100%}
+textarea{resize:vertical}
+details{border:1px solid var(--line);border-radius:8px;margin-bottom:8px;background:var(--bg)}
+summary{cursor:pointer;padding:7px 10px;font-weight:600;font-size:13px}
+.grp{padding:2px 10px 10px}
+.ctl{margin-top:9px}
+.ctl label{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-bottom:2px}
+.ctl label b{color:var(--ink);font-weight:600}
+.ctl .help{font-size:11px;color:var(--mute);margin-top:2px}
+.ctl .row{display:flex;gap:8px;align-items:center}
+.ctl .row input[type=number]{width:78px}
+.ctl input[type=range]{padding:0;accent-color:var(--acc)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.tab{padding:8px 16px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--mute)}
+.tab.on{color:var(--acc);border-bottom-color:var(--acc);font-weight:600}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.card h3{margin:0 0 8px;font-size:14px}
+.presets{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.presets button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.ctx{border-left:3px solid var(--acc);padding:6px 10px;margin:8px 0;background:var(--bg);border-radius:0 6px 6px 0}
+.ctx.expanded{border-left-color:var(--warn)}
+.ctx .meta{font-size:12px;color:var(--mute);display:flex;flex-wrap:wrap;gap:8px;margin-bottom:3px}
+.tag{background:var(--acc2);color:var(--acc);border-radius:4px;padding:0 6px;font-size:11px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+th{color:var(--mute);font-weight:600;cursor:pointer;user-select:none}
+td.best{font-weight:700;color:var(--good)}
+.bar{background:var(--bar);height:8px;border-radius:4px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px}
+.muted{color:var(--mute)}
+.err{color:var(--bad);white-space:pre-wrap}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto;max-height:340px;font-size:12px}
+.flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chunk{display:inline;padding:1px 3px;margin:1px;border-radius:3px;background:var(--acc2)}
+.chunk:nth-child(even){background:color-mix(in srgb,var(--warn) 22%,transparent)}
+.prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0}
+.prog>div{height:100%;background:var(--acc);width:0;transition:width .2s}
+.sweeprow{display:grid;grid-template-columns:200px 1fr auto;gap:8px;margin-bottom:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>RAG Lab</h1>
+  <span class="pill" id="hDocs">…</span><span class="pill" id="hIdx" title="index stats for last run"></span>
+  <span class="sp"></span>
+  <button class="sm" id="btnTheme" title="toggle theme">◐</button>
+</header>
+<div class="layout">
+<aside>
+  <div class="muted" style="font-size:12px;margin-bottom:6px">RAG architecture presets</div>
+  <div class="presets" id="presets"></div>
+  <div id="controls"></div>
+  <div class="flex" style="margin-top:10px">
+    <button class="sm" id="btnReset">Reset</button>
+    <button class="sm" id="btnSave">Export config</button>
+    <button class="sm" id="btnLoad">Import config</button>
+    <input type="file" id="fileCfg" accept=".json" hidden>
+  </div>
+</aside>
+<main>
+  <div class="tabs" id="tabs">
+    <button class="tab on" data-t="play">Playground</button>
+    <button class="tab" data-t="bench">Benchmark</button>
+    <button class="tab" data-t="corpus">Corpus &amp; Eval set</button>
+    <button class="tab" data-t="gloss">Glossary</button>
+  </div>
+
+  <section id="t-play">
+    <div class="card">
+      <div class="flex" style="margin-bottom:8px">
+        <select id="sampleQ" style="max-width:520px"><option value="">— pick a sample question —</option></select>
+      </div>
+      <textarea id="query" rows="2" placeholder="Ask a question about the corpus…"></textarea>
+      <div class="flex" style="margin-top:8px">
+        <button class="primary" id="btnRun">Run (current config)</button>
+        <button id="btnCompare">Compare all 6 RAG types</button>
+        <span class="muted" id="runStat"></span>
+      </div>
+    </div>
+    <div id="playOut"></div>
+  </section>
+
+  <section id="t-bench" hidden>
+    <div class="card">
+      <h3>Benchmark design</h3>
+      <div class="muted" style="margin-bottom:8px">Runs every selected RAG type × every sweep combination over the evaluation set, using the sidebar config as the base.</div>
+      <div class="flex" id="benchTypes" style="margin-bottom:10px"></div>
+      <div id="sweeps"></div>
+      <div class="flex" style="margin:8px 0">
+        <button class="sm" id="btnAddSweep">+ sweep parameter</button>
+        <label class="flex"><input type="checkbox" id="usePresets" checked style="width:auto"> use RAG-type presets (advanced = rewrite+rerank+graph+MMR+window)</label>
+        <label class="flex"><input type="checkbox" id="withGen" style="width:auto"> include generation (answer accuracy)</label>
+      </div>
+      <div class="flex"><button class="primary" id="btnBench">Run benchmark</button><span class="muted" id="benchInfo"></span></div>
+      <div class="prog"><div id="benchProg"></div></div>
+    </div>
+    <div id="benchOut"></div>
+  </section>
+
+  <section id="t-gloss" hidden>
+    <div class="card">
+      <h3>Glossary: the basics of the terminology used in this app</h3>
+      <div class="muted" style="margin-bottom:8px">Plain-language definitions. "In this app" shows which control or metric each term maps to.</div>
+      <input id="glossQ" placeholder="Search terms…" style="max-width:360px">
+    </div>
+    <div id="glossOut"></div>
+  </section>
+
+  <section id="t-corpus" hidden>
+    <div class="grid2">
+      <div class="card">
+        <h3>Documents <span class="muted" id="docCount"></span></h3>
+        <div class="flex" style="margin-bottom:8px">
+          <button class="sm" id="btnSample">Load sample corpus</button>
+          <button class="sm" id="btnUpload">Upload .txt/.md/.pdf</button>
+          <input type="file" id="fileDocs" multiple accept=".txt,.md,.pdf" hidden>
+        </div>
+        <div class="flex" style="margin-bottom:8px"><input id="pasteId" placeholder="name.md" style="width:140px"><button class="sm" id="btnPaste">Add pasted text</button></div>
+        <textarea id="pasteText" rows="3" placeholder="paste text…"></textarea>
+        <div style="max-height:320px;overflow:auto;margin-top:8px"><table id="docTable"></table></div>
+      </div>
+      <div class="card">
+        <h3>Evaluation set <span class="muted" id="evalCount"></span></h3>
+        <div class="muted" style="margin-bottom:6px">JSON list: <code>question, type, relevant_docs[], evidence[] (strings that must appear in context), answers[]</code></div>
+        <textarea id="evalJson" rows="14" style="font-family:ui-monospace,monospace;font-size:12px"></textarea>
+        <div class="flex" style="margin-top:8px"><button class="sm" id="btnEvalSave">Save eval set</button><span id="evalMsg" class="muted"></span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Chunk inspector</h3>
+      <div class="flex" style="margin-bottom:8px"><button class="sm" id="btnChunks">Show chunks for current chunking/embedding config</button><select id="chunkDoc" style="width:260px"></select><span class="muted" id="chunkStat"></span></div>
+      <div id="chunkOut"></div>
+    </div>
+  </section>
+</main>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const api = async (url, body, method) => {
+  const r = await fetch(url, body === undefined ? {} : {method: method || 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({error: 'bad response'}));
+  if (!r.ok || j.error) throw new Error(j.error || j.detail || r.statusText);
+  return j;
+};
+let SCHEMA = [], DEF = {}, PRESETS = {}, TYPES = [], cfg = {}, EVAL = [], lastRows = [];
+
+// ---------------------------------------------------------------- config controls
+function visible(item) {
+  if (!item.show_when) return true;
+  return Object.entries(item.show_when).every(([k, vals]) => vals.map(String).includes(String(cfg[k])));
+}
+function buildControls() {
+  const root = $('#controls'); root.innerHTML = '';
+  const groups = [...new Set(SCHEMA.map(s => s.group))];
+  for (const g of groups) {
+    const d = document.createElement('details'); d.open = ['Pipeline', 'Chunking', 'Embedding'].includes(g); d.dataset.g = g;
+    d.innerHTML = `<summary>${esc(g)}</summary><div class="grp"></div>`;
+    for (const it of SCHEMA.filter(s => s.group === g)) d.querySelector('.grp').appendChild(ctl(it));
+    root.appendChild(d);
+  }
+  refreshVis();
+}
+function ctl(it) {
+  const w = document.createElement('div'); w.className = 'ctl'; w.dataset.k = it.key;
+  const k = it.key, v = cfg[k];
+  const set = val => { cfg[k] = val; save(); refreshVis(); };
+  let h = `<label><span>${esc(it.label)}</span><b id="v_${k}"></b></label>`;
+  w.innerHTML = h;
+  const val = w.querySelector('b');
+  let el;
+  if (it.kind === 'select') {
+    el = document.createElement('select');
+    el.innerHTML = it.options.map(o => `<option>${esc(o)}</option>`).join(''); el.value = v;
+    el.onchange = () => { set(el.value); if (k === 'rag_type') markPreset(); };
+    w.appendChild(el);
+  } else if (it.kind === 'combo') {
+    el = document.createElement('input'); el.value = v; el.setAttribute('list', 'dl_' + k);
+    const dl = document.createElement('datalist'); dl.id = 'dl_' + k; dl.innerHTML = it.options.map(o => `<option value="${esc(o)}">`).join('');
+    el.onchange = () => set(el.value); w.append(el, dl);
+  } else if (it.kind === 'int' || it.kind === 'float') {
+    const row = document.createElement('div'); row.className = 'row';
+    const r = document.createElement('input'); r.type = 'range'; r.min = it.min; r.max = it.max; r.step = it.step; r.value = v;
+    const n = document.createElement('input'); n.type = 'number'; n.min = it.min; n.max = it.max; n.step = it.step; n.value = v;
+    const upd = x => { x = it.kind === 'int' ? parseInt(x) : parseFloat(x); if (isNaN(x)) return; r.value = n.value = x; set(x); };
+    r.oninput = () => upd(r.value); n.onchange = () => upd(n.value);
+    row.append(r, n); w.appendChild(row);
+  } else if (it.kind === 'bool') {
+    el = document.createElement('input'); el.type = 'checkbox'; el.checked = !!v; el.style.width = 'auto';
+    el.onchange = () => set(el.checked); w.appendChild(el);
+  } else if (it.kind === 'textarea') {
+    el = document.createElement('textarea'); el.rows = 4; el.value = v; el.onchange = () => set(el.value); w.appendChild(el);
+  } else {
+    el = document.createElement('input'); el.value = v; el.onchange = () => set(el.value); w.appendChild(el);
+  }
+  if (it.help) { const p = document.createElement('div'); p.className = 'help'; p.textContent = it.help; w.appendChild(p); }
+  return w;
+}
+function refreshVis() {
+  for (const it of SCHEMA) {
+    const w = document.querySelector(`.ctl[data-k="${it.key}"]`); if (!w) continue;
+    w.hidden = !visible(it);
+  }
+  document.querySelectorAll('#controls details').forEach(d => {
+    d.hidden = ![...d.querySelectorAll('.ctl')].some(c => !c.hidden);
+  });
+}
+function markPreset() { document.querySelectorAll('#presets button').forEach(b => b.classList.toggle('on', b.dataset.p === cfg.rag_type)); }
+function save() { try { localStorage.setItem('raglab_cfg', JSON.stringify(cfg)); } catch (e) {} }
+function applyCfg(o) { cfg = {...DEF, ...o}; buildControls(); markPreset(); save(); }
+
+// ---------------------------------------------------------------- tabs
+$('#tabs').onclick = e => {
+  const t = e.target.dataset.t; if (!t) return;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  ['play', 'bench', 'corpus', 'gloss'].forEach(x => $('#t-' + x).hidden = x !== t);
+};
+$('#btnTheme').onclick = () => {
+  const r = document.documentElement, dark = getComputedStyle(r).colorScheme.includes('dark');
+  r.dataset.theme = dark ? 'light' : 'dark';
+  if (!dark) { const s = document.createElement('style'); s.id = 'forceDark'; s.textContent = ':root[data-theme=dark]{--bg:#14171c;--panel:#1c2027;--ink:#e6e9ee;--mute:#98a2b3;--line:#2c323b;--acc:#7c93ff;--acc2:#252c47;--good:#69db7c;--warn:#ffa94d;--bad:#ff8787;--bar:#4c63c9;color-scheme:dark}'; document.head.appendChild(s); }
+};
+
+// ---------------------------------------------------------------- playground
+function partsHtml(p) { return Object.entries(p || {}).map(([k, v]) => `<span class="tag">${esc(k)} ${(+v).toFixed(3)}</span>`).join(' '); }
+function renderResult(r, title) {
+  if (r.error) return `<div class="card"><h3>${esc(title || '')}</h3><div class="err">${esc(r.error)}</div></div>`;
+  const g = r.generation || {};
+  let h = `<div class="card">${title ? `<h3>${esc(title)}</h3>` : ''}`;
+  h += `<div style="margin-bottom:8px"><b>Answer</b> <span class="muted">(${esc(g.backend)}, ${g.generation_ms} ms)</span><div>${esc(g.answer)}</div></div>`;
+  h += `<div class="muted" style="margin-bottom:6px">retrieval ${r.retrieval_ms} ms · ${r.n_chunks} chunks indexed · ${r.contexts.length} context passages` +
+       (r.queries.length > 1 ? ` · queries: ${r.queries.map(q => '“' + esc(q.slice(0, 60)) + '”').join(', ')}` : '') + `</div>`;
+  r.contexts.forEach((c, i) => {
+    h += `<div class="ctx ${c.source}"><div class="meta"><b>[${i + 1}]</b><span>${esc(c.doc_id)}</span><span class="tag">${c.source}</span>` +
+         (c.source === 'retrieved' ? `<span>score ${(+c.score).toFixed(4)}</span>` : '') + `</div>${esc(c.text)}`;
+    const hit = r.hits.find(x => x.chunk_id === c.chunk_id); if (hit) h += `<div style="margin-top:4px">${partsHtml(hit.parts)}</div>`;
+    h += `</div>`;
+  });
+  h += `<details style="margin-top:8px"><summary>Pipeline trace</summary><table><tr><th>step</th><th>detail</th><th>ms</th></tr>` +
+       r.trace.map(t => `<tr><td>${esc(t.step)}</td><td style="text-align:left;white-space:normal">${esc(t.detail)}</td><td>${t.ms}</td></tr>`).join('') + `</table></details></div>`;
+  return h;
+}
+async function run(compare) {
+  const q = $('#query').value.trim(); if (!q) return;
+  $('#runStat').textContent = 'running…'; $('#playOut').innerHTML = '';
+  try {
+    if (compare) {
+      const r = await api('/api/query', {query: q, config: cfg, rag_types: TYPES});
+      $('#playOut').innerHTML = '<div class="grid2">' + TYPES.map(t => `<div>${renderResult(r.compare[t], t)}</div>`).join('') + '</div>';
+    } else {
+      const r = await api('/api/query', {query: q, config: cfg});
+      $('#playOut').innerHTML = renderResult(r, cfg.rag_type);
+    }
+    $('#runStat').textContent = '';
+  } catch (e) { $('#runStat').textContent = ''; $('#playOut').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+  refreshHeader();
+}
+$('#btnRun').onclick = () => run(false);
+$('#btnCompare').onclick = () => run(true);
+$('#query').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) run(false); });
+$('#sampleQ').onchange = e => { if (e.target.value) $('#query').value = e.target.value; };
+
+// ---------------------------------------------------------------- benchmark
+const SWEEPABLE = () => SCHEMA.filter(s => ['int', 'float', 'select', 'combo', 'bool'].includes(s.kind) && !['rag_type', 'llm_backend'].includes(s.key));
+function addSweep(key, vals) {
+  const row = document.createElement('div'); row.className = 'sweeprow';
+  const sel = document.createElement('select');
+  sel.innerHTML = SWEEPABLE().map(s => `<option value="${s.key}">${esc(s.group)} · ${esc(s.label)}</option>`).join('');
+  if (key) sel.value = key;
+  const inp = document.createElement('input'); inp.placeholder = 'comma-separated values e.g. 200,400,800'; inp.value = vals || '';
+  const rm = document.createElement('button'); rm.className = 'sm'; rm.textContent = '✕'; rm.onclick = () => row.remove();
+  const hint = () => { const s = SCHEMA.find(x => x.key === sel.value); if (!inp.value && s) inp.placeholder = s.options ? s.options.join(',') : `e.g. ${s.min},${s.max}`; };
+  sel.onchange = hint; hint(); row.append(sel, inp, rm); $('#sweeps').appendChild(row);
+}
+$('#btnAddSweep').onclick = () => addSweep();
+function parseSweeps() {
+  const out = {};
+  document.querySelectorAll('#sweeps .sweeprow').forEach(r => {
+    const k = r.querySelector('select').value, s = SCHEMA.find(x => x.key === k);
+    const vals = r.querySelector('input').value.split(',').map(x => x.trim()).filter(Boolean).map(x =>
+      s.kind === 'int' ? parseInt(x) : s.kind === 'float' ? parseFloat(x) : s.kind === 'bool' ? x === 'true' : x);
+    if (vals.length) out[k] = vals;
+  });
+  return out;
+}
+$('#btnBench').onclick = async () => {
+  const types = [...document.querySelectorAll('#benchTypes input:checked')].map(i => i.value);
+  const sweep = parseSweeps();
+  const n = types.length * Object.values(sweep).reduce((a, v) => a * v.length, 1);
+  if (!types.length) return;
+  $('#benchInfo').textContent = `${n} configurations × ${EVAL.length} questions`;
+  $('#btnBench').disabled = true; $('#benchProg').style.width = '2%'; $('#benchOut').innerHTML = '';
+  try {
+    const {job} = await api('/api/benchmark', {config: cfg, rag_types: types, sweep, with_generation: $('#withGen').checked, use_presets: $('#usePresets').checked});
+    for (;;) {
+      await new Promise(r => setTimeout(r, 600));
+      const j = await api('/api/benchmark/' + job);
+      $('#benchProg').style.width = (100 * j.done / j.total) + '%';
+      $('#benchInfo').textContent = `${j.done}/${j.total} configurations`;
+      if (j.status === 'error') throw new Error(j.error);
+      if (j.status === 'done') { lastRows = j.rows; break; }
+    }
+    renderBench();
+  } catch (e) { $('#benchOut').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+  $('#btnBench').disabled = false;
+};
+let sortKey = null, sortDir = -1, metric = 'ctx_recall';
+const COLS = [['hit', 'Hit@k'], ['doc_recall', 'DocRec'], ['complete', 'Complete'], ['mrr', 'MRR'], ['ndcg', 'nDCG'], ['ctx_recall', 'CtxRec'], ['ctx_precision', 'CtxPrec'], ['ans_contains', 'AnsAcc'], ['ctx_chars', 'Ctx chars'], ['retrieval_ms', 'Retr ms'], ['index_ms', 'Index ms']];
+const label = r => r.rag_type + (Object.keys(r.overrides || {}).length ? ' (' + Object.entries(r.overrides).map(([k, v]) => k + '=' + v).join(', ') + ')' : '');
+const val = (r, k) => k === 'index_ms' ? r.index.index_ms : r.metrics[k];
+function renderBench() {
+  const ok = lastRows.filter(r => r.metrics), bad = lastRows.filter(r => r.error);
+  const cols = COLS.filter(([k]) => ok.some(r => val(r, k) !== undefined));
+  let rows = [...ok]; if (sortKey) rows.sort((a, b) => sortDir * (val(a, sortKey) - val(b, sortKey)));
+  const higher = k => !['ctx_chars', 'retrieval_ms', 'index_ms'].includes(k);
+  const best = {}; cols.forEach(([k]) => { const v = ok.map(r => val(r, k)); best[k] = higher(k) ? Math.max(...v) : Math.min(...v); });
+  let h = `<div class="card"><h3>Results</h3><div style="overflow:auto"><table><tr><th>Method</th>` + cols.map(([k, n]) => `<th data-k="${k}">${n}${sortKey === k ? (sortDir < 0 ? ' ▼' : ' ▲') : ''}</th>`).join('') + `</tr>`;
+  rows.forEach(r => { h += `<tr><td>${esc(label(r))}</td>` + cols.map(([k]) => { const v = val(r, k); const f = ['ctx_chars', 'index_ms'].includes(k) ? v.toFixed(0) : k === 'retrieval_ms' ? v.toFixed(1) : v.toFixed(3); return `<td class="${v === best[k] && (v > 0 || !higher(k)) ? 'best' : ''}">${f}</td>`; }).join('') + `</tr>`; });
+  h += `</table></div>` + bad.map(r => `<div class="err">${esc(label(r))}: ${esc(r.error)}</div>`).join('') + `</div>`;
+  // chart
+  const mopts = cols.filter(([k]) => higher(k)).map(([k, n]) => `<option value="${k}" ${k === metric ? 'selected' : ''}>${n}</option>`).join('');
+  const mx = Math.max(...ok.map(r => val(r, metric)), 1e-9);
+  h += `<div class="card"><h3>Compare <select id="metricSel" style="width:auto">${mopts}</select></h3>` +
+       rows.map(r => `<div style="display:grid;grid-template-columns:minmax(120px,260px) 1fr 52px;gap:8px;align-items:center;margin:4px 0"><span>${esc(label(r))}</span><div class="bar" style="width:${100 * val(r, metric) / mx}%"></div><span>${val(r, metric).toFixed(3)}</span></div>`).join('') + `</div>`;
+  // by-type
+  const types = [...new Set(ok.flatMap(r => Object.keys(r.by_type)))];
+  h += `<div class="card"><h3>By question type <span class="muted">(${COLS.find(c => c[0] === metric)[1]})</span></h3><table><tr><th>Method</th>` + types.map(t => `<th>${esc(t)}</th>`).join('') + `</tr>` +
+       rows.map(r => `<tr><td>${esc(label(r))}</td>` + types.map(t => { const v = (r.by_type[t] || {})[metric]; const b = Math.max(...ok.map(x => (x.by_type[t] || {})[metric] || 0)); return `<td class="${v === b && v > 0 ? 'best' : ''}">${v === undefined ? '–' : v.toFixed(3)}</td>`; }).join('') + `</tr>`).join('') + `</table></div>`;
+  h += `<div class="card"><h3>Export for the paper</h3><div class="flex" style="margin-bottom:8px"><button class="sm" data-x="markdown">Full report (Markdown)</button><button class="sm" data-x="latex">LaTeX table</button><button class="sm" data-x="csv">CSV</button><button class="sm" data-x="json">Raw JSON</button><button class="sm" id="btnCopyX">Copy</button><button class="sm" id="btnDlX">Download</button></div><pre id="exportBox" class="muted">choose a format…</pre></div>`;
+  $('#benchOut').innerHTML = h;
+  $('#metricSel').onchange = e => { metric = e.target.value; renderBench(); };
+  $('#benchOut').querySelectorAll('th[data-k]').forEach(th => th.onclick = () => { sortDir = sortKey === th.dataset.k ? -sortDir : -1; sortKey = th.dataset.k; renderBench(); });
+  $('#benchOut').querySelectorAll('button[data-x]').forEach(b => b.onclick = () => showExport(b.dataset.x));
+  $('#btnCopyX').onclick = () => navigator.clipboard.writeText($('#exportBox').textContent);
+  $('#btnDlX').onclick = () => { const b = new Blob([$('#exportBox').textContent]), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'rag_' + (window._xfmt || 'export') + '.' + ({markdown: 'md', latex: 'tex', csv: 'csv', json: 'json'}[window._xfmt] || 'txt'); a.click(); };
+}
+async function showExport(fmt) {
+  window._xfmt = fmt;
+  if (fmt === 'json') { $('#exportBox').textContent = JSON.stringify(lastRows, null, 1); return; }
+  const r = await api('/api/report', {rows: lastRows});
+  $('#exportBox').textContent = r[fmt];
+}
+
+// ---------------------------------------------------------------- corpus
+async function refreshDocs() {
+  const docs = await api('/api/docs');
+  $('#docCount').textContent = `(${docs.length})`; $('#hDocs').textContent = `${docs.length} docs · ${EVAL.length} eval Qs`;
+  $('#docTable').innerHTML = '<tr><th>doc</th><th>chars</th><th></th></tr>' + docs.map(d => `<tr><td title="${esc(d.preview)}">${esc(d.doc_id)}</td><td>${d.chars}</td><td><button class="sm" data-del="${esc(d.doc_id)}">✕</button></td></tr>`).join('');
+  $('#docTable').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { await fetch('/api/docs/' + encodeURIComponent(b.dataset.del), {method: 'DELETE'}); refreshDocs(); });
+  $('#chunkDoc').innerHTML = '<option value="">all documents</option>' + docs.map(d => `<option>${esc(d.doc_id)}</option>`).join('');
+}
+async function refreshEval() {
+  EVAL = await api('/api/eval-set');
+  $('#evalJson').value = JSON.stringify(EVAL, null, 1); $('#evalCount').textContent = `(${EVAL.length})`;
+  $('#sampleQ').innerHTML = '<option value="">— pick a sample question —</option>' + EVAL.map(q => `<option value="${esc(q.question)}">[${esc(q.type || '')}] ${esc(q.question)}</option>`).join('');
+}
+function refreshHeader(stats) {
+  if (stats) $('#hIdx').textContent = `${stats.n_chunks} chunks · index ${stats.index_ms} ms`;
+  else api('/api/index', {config: cfg}).then(s => $('#hIdx').textContent = `${s.n_chunks} chunks · index ${s.index_ms} ms`).catch(() => {});
+}
+$('#btnSample').onclick = async () => { await api('/api/docs/sample', {}); await refreshEval(); await refreshDocs(); };
+$('#btnUpload').onclick = () => $('#fileDocs').click();
+$('#fileDocs').onchange = async e => { const fd = new FormData(); [...e.target.files].forEach(f => fd.append('files', f)); await fetch('/api/docs/upload', {method: 'POST', body: fd}); refreshDocs(); };
+$('#btnPaste').onclick = async () => { const id = $('#pasteId').value.trim(), t = $('#pasteText').value; if (!id || !t) return; await api('/api/docs/text', {doc_id: id, text: t}); $('#pasteText').value = ''; refreshDocs(); };
+$('#btnEvalSave').onclick = async () => { try { const items = JSON.parse($('#evalJson').value); await api('/api/eval-set', items, 'PUT'); $('#evalMsg').textContent = 'saved'; await refreshEval(); await refreshDocs(); } catch (e) { $('#evalMsg').textContent = e.message; } };
+$('#btnChunks').onclick = async () => {
+  $('#chunkStat').textContent = 'building…'; $('#chunkOut').innerHTML = '';
+  try {
+    const r = await api('/api/chunks', {config: cfg}); refreshHeader(r.stats);
+    $('#chunkStat').textContent = `${r.stats.n_chunks} chunks, avg ${r.stats.avg_chunk_chars} chars, embed dim ${r.stats.embed_dim}, chunk ${r.stats.chunk_ms} ms, embed ${r.stats.embed_ms} ms`;
+    const sel = $('#chunkDoc').value, byDoc = {};
+    r.chunks.filter(c => !sel || c.doc_id === sel).forEach(c => (byDoc[c.doc_id] ||= []).push(c));
+    $('#chunkOut').innerHTML = Object.entries(byDoc).slice(0, 40).map(([d, cs]) => `<div style="margin:8px 0"><b>${esc(d)}</b> <span class="muted">${cs.length} chunks</span><div>` + cs.map(c => `<span class="chunk" title="chunk ${c.id}, ${c.text.length} chars">${esc(c.text)}</span>`).join(' ') + `</div></div>`).join('');
+  } catch (e) { $('#chunkStat').textContent = ''; $('#chunkOut').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+};
+
+// ---------------------------------------------------------------- config import/export, reset
+$('#btnReset').onclick = () => applyCfg({});
+$('#btnSave').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(cfg, null, 2)])); a.download = 'rag_config.json'; a.click(); };
+$('#btnLoad').onclick = () => $('#fileCfg').click();
+$('#fileCfg').onchange = async e => { const t = await e.target.files[0].text(); applyCfg(JSON.parse(t)); };
+
+
+const GLOSS = [
+['Core concepts', [
+ ['RAG (Retrieval-Augmented Generation)', 'Instead of asking an LLM to answer from memory, first search your documents for relevant passages, then give those passages to the LLM as context. Reduces hallucination and lets the model use private or fresh data.', 'The whole app: retrieve, then generate.'],
+ ['Corpus', 'The collection of documents the system can search.', 'Corpus & Eval set tab.'],
+ ['Retriever', 'The component that finds the most relevant passages for a question.', 'RAG type.'],
+ ['Generator / LLM', 'The language model that writes the final answer from the question plus retrieved context.', 'Generation group. "extractive" = no LLM, just picks sentences.'],
+ ['Context', 'The retrieved passages that are pasted into the LLM prompt. Bigger context costs more and can dilute the answer.', 'top-k, context window.'],
+ ['Hallucination', 'When an LLM states something fluent but unsupported by the sources. RAG aims to ground answers in retrieved text.', 'System prompt tells the LLM to use only the context.'],
+ ['Top-k', 'How many passages are kept at the end and sent to the generator. Small k = precise but may miss facts; large k = better recall but noisier and costlier.', 'Pipeline > top-k.'],
+ ['Candidate pool', 'A wider first-stage list (e.g. 20) that later stages (fusion, re-ranking, MMR) narrow down to top-k.', 'Pipeline > candidate pool size.'],
+ ['Pipeline trace', 'A step-by-step log of what each stage did and how long it took.', 'Playground > Pipeline trace.']]],
+['Chunking', [
+ ['Chunk', 'A small piece of a document that is indexed and retrieved as one unit. Documents are split because embeddings and LLM prompts work best on focused passages.', 'Chunking group.'],
+ ['Chunk size', 'Maximum chunk length (characters here). Small chunks are precise but lose surrounding context; large chunks keep context but blur the topic and waste tokens.', 'Chunk size (chars).'],
+ ['Overlap', 'Characters repeated between neighbouring chunks so a fact split at a boundary still appears whole in at least one chunk. Costs index size.', 'Chunk overlap.'],
+ ['Fixed chunking', 'Slide a fixed-length window over the text. Simple and fast, ignores structure.', 'Strategy = fixed.'],
+ ['Recursive chunking', 'Split on paragraphs first, then lines, sentences, words, until pieces fit. Respects structure better.', 'Strategy = recursive.'],
+ ['Sentence chunking', 'Pack whole sentences up to the size limit so no sentence is cut.', 'Strategy = sentence.'],
+ ['Semantic chunking', 'Start a new chunk where the meaning shifts (similarity between adjacent sentences drops below a threshold).', 'Strategy = semantic, threshold.'],
+ ['Parent-child (small-to-big)', 'Index small child chunks for precise matching, but return the larger parent passage to the LLM for context.', 'Strategy = parent_child.']]],
+['Embeddings and dense retrieval', [
+ ['Embedding', 'A list of numbers (vector) representing the meaning of text. Texts with similar meaning get nearby vectors.', 'Embedding group.'],
+ ['Dense retrieval', 'Embed the query and chunks, then return chunks whose vectors are closest. Finds paraphrases ("get my money back" matches "refund") but can miss exact IDs or rare words.', 'RAG type = naive.'],
+ ['Cosine similarity', 'Measures the angle between two vectors (1 = same direction, 0 = unrelated). The usual closeness score for embeddings.', 'The dense score in the chunk tags.'],
+ ['Vector index / vector store', 'Structure that stores embeddings and finds nearest neighbours quickly. Here a simple exact matrix search, fine for small corpora; large systems use approximate indexes (FAISS, HNSW).', 'Built when you run a query.'],
+ ['Embedding dimension', 'Length of each vector. More dimensions can capture more nuance but cost memory and speed.', 'Dimension (hashing / LSA).'],
+ ['Hashing embedder', 'A no-training baseline: words are hashed into fixed buckets. Captures word overlap, not true meaning.', 'embed model = hashing.'],
+ ['TF-IDF + LSA', 'TF-IDF weights words by how distinctive they are; LSA (SVD) compresses that into dense vectors capturing some co-occurrence structure. Fitted on your corpus.', 'embed model = tfidf_lsa.'],
+ ['Sentence-transformers (st:)', 'Neural models trained to produce meaning-aware embeddings (MiniLM, BGE, E5). Best semantic quality; needs a model download.', 'embed model = st:...'],
+ ['Query / passage prefix', 'Some models (BGE, E5) expect special text prepended to queries vs documents. Handled automatically.', 'Internal.']]],
+['Sparse retrieval', [
+ ['Sparse retrieval', 'Match on the actual words in the text rather than meaning. Excellent for exact terms like error codes, names, and product IDs.', 'RAG type = sparse.'],
+ ['BM25', 'The standard keyword ranking function. Scores a chunk higher when it contains rare query words many times, with limits for repetition and length.', 'Sparse (BM25) group.'],
+ ['k1', 'BM25 term-frequency saturation: how quickly repeated occurrences of a word stop adding score. Higher = repeats matter longer.', 'k1.'],
+ ['b', 'BM25 length normalisation: 0 ignores chunk length, 1 fully penalises long chunks.', 'b.'],
+ ['IDF (inverse document frequency)', 'How rare a word is across chunks. Rare words are more informative than common ones.', 'Used in BM25, lexical re-ranker, graph edge weights.'],
+ ['Tokenisation / stop words', 'Splitting text into words and dropping filler words (the, of, is) before matching.', 'Internal.'],
+ ['Vocabulary mismatch', 'Query and document describe the same thing with different words, so keyword search fails. The main weakness of sparse retrieval.', 'Seen on "semantic" questions.']]],
+['Hybrid retrieval and fusion', [
+ ['Hybrid retrieval', 'Run dense and sparse search and merge the results, getting both meaning matches and exact matches.', 'RAG type = hybrid.'],
+ ['Fusion', 'The method that merges two ranked lists into one.', 'Hybrid > Fusion.'],
+ ['RRF (Reciprocal Rank Fusion)', 'Each list gives a chunk 1/(k+rank); scores are summed. Uses ranks only, so it needs no score normalisation and rarely needs tuning.', 'Fusion = rrf, RRF k.'],
+ ['Weighted fusion', 'Min-max scale each score list to 0..1 and blend: alpha*dense + (1-alpha)*sparse.', 'Fusion = weighted, alpha.'],
+ ['Min-max normalisation', 'Rescale scores to 0..1 so differently-scaled scores can be combined.', 'Internal to weighted fusion.']]],
+['Re-ranking', [
+ ['Re-ranking', 'A second, more careful pass that re-scores the top candidates against the query and reorders them. First stage is fast and broad; re-ranker is slower and sharper.', 'RAG type = hybrid_rerank.'],
+ ['Cross-encoder', 'A neural model that reads query and passage together and outputs a relevance score. More accurate than embeddings but must run once per candidate.', 'reranker = ce:...'],
+ ['Lexical re-ranker', 'Offline scorer using term coverage, bigram matches and how close query words appear. Cheap but cannot understand paraphrases.', 'reranker = lexical.'],
+ ['LLM re-ranker', 'Ask an LLM to rate each passage 0-10. Flexible but slow and costly.', 'reranker = llm.'],
+ ['Bounded by recall', 'A re-ranker can only reorder what the first stage found; if the answer chunk is not a candidate, it cannot be rescued.', 'Why candidate pool size matters.']]],
+['Graph RAG', [
+ ['Knowledge graph', 'A network linking things: here chunks are connected to the entities (people, companies, products) they mention.', 'Graph group.'],
+ ['Entity', 'A named thing such as "Zentrix Labs" or "Maria Okonkwo". Extracted here by a capitalisation heuristic.', 'Graph build step.'],
+ ['Multi-hop question', 'A question needing facts from several documents chained together (e.g. "Where did the founder of the company that acquired X study?").', 'Question type "multihop".'],
+ ['Hop', 'One step along the graph from a chunk to an entity to another chunk.', 'Hops.'],
+ ['Seed chunks', 'The first retrieved chunks that the graph expansion starts from.', 'Seed chunks.'],
+ ['Personalized PageRank', 'A random-walk score that spreads relevance outward from the seeds through the graph; chunks reached often score higher. Damping controls how far the walk travels.', 'PageRank damping.'],
+ ['Hub entity', 'An entity mentioned everywhere (e.g. the company name) that links to too many unrelated chunks and adds noise. Down-weighted by idf power.', 'Rare-entity emphasis (idf power).'],
+ ['Graph weight', 'Balance between structural graph score and query relevance when ranking reached chunks.', 'Graph score weight.']]],
+['Advanced techniques', [
+ ['Query rewriting / transform', 'Change the query before searching to improve recall.', 'Advanced > Query transform.'],
+ ['Multi-query', 'Generate several rephrasings, search each, and merge results with RRF.', 'query transform = multi_query.'],
+ ['HyDE', 'Hypothetical Document Embeddings: write a fake answer passage and search with it, since answers look more like documents than questions do. Offline mode here uses pseudo-relevance feedback instead.', 'query transform = hyde.'],
+ ['Query decomposition', 'Split a complex question into simpler sub-questions and retrieve for each.', 'query transform = decompose.'],
+ ['MMR (Maximal Marginal Relevance)', 'Pick passages that are relevant but different from ones already chosen, reducing duplicates. Lambda balances relevance (1) vs diversity (0).', 'MMR lambda.'],
+ ['Context window expansion', 'Also include neighbouring chunks from the same document around each hit to restore surrounding text.', 'Context window.'],
+ ['Contextual compression', 'Drop sentences in each passage that do not overlap with the query, saving prompt tokens.', 'Compression.'],
+ ['Pseudo-relevance feedback', 'Assume the top result is relevant and use its text to expand the query.', 'Offline HyDE fallback.']]],
+['Generation', [
+ ['Extractive answer', 'Answer built by selecting existing sentences from the context, no LLM. A weak offline baseline.', 'Generator = extractive.'],
+ ['Temperature', 'LLM randomness: 0 is near-deterministic, higher is more varied. Use 0 for reproducible experiments.', 'Temperature.'],
+ ['Max tokens', 'Upper limit on answer length.', 'Max tokens.'],
+ ['System prompt', 'Standing instructions to the LLM (e.g. cite sources, say when context is insufficient).', 'System prompt.'],
+ ['Citation', 'Marking which passage supports a claim, like [1].', 'Answer text.']]],
+['Evaluation metrics', [
+ ['Evaluation set', 'Questions with known relevant documents and evidence strings, used to measure quality objectively.', 'Corpus & Eval set tab.'],
+ ['Hit@k', 'Share of questions where at least one relevant document appears in the top-k.', 'Hit@k.'],
+ ['DocRec (doc recall)', 'Average fraction of the relevant documents that were retrieved.', 'DocRec.'],
+ ['Complete', 'Share of questions where ALL relevant documents were retrieved. The key multi-hop metric.', 'Complete.'],
+ ['MRR (Mean Reciprocal Rank)', 'Average of 1/rank of the first relevant result. Rewards putting the right document first.', 'MRR.'],
+ ['nDCG', 'Ranking quality that rewards relevant documents appearing earlier, normalised to 0..1.', 'nDCG.'],
+ ['CtxRec (context recall)', 'Fraction of gold evidence strings that actually appear in the final context. Independent of chunking, so fair across chunk sizes.', 'CtxRec.'],
+ ['CtxPrec (context precision)', 'Fraction of context passages that come from relevant documents. Low = noisy context.', 'CtxPrec.'],
+ ['AnsAcc', 'Whether the generated answer contains a gold answer. Only meaningful with a real LLM.', 'AnsAcc.'],
+ ['Recall vs precision', 'Recall = did we find everything needed; precision = how much of what we found was useful. Usually a trade-off.', 'Top-k, candidate pool.'],
+ ['Latency', 'Time per query (ms). Index time is the one-off cost to build the searchable index.', 'Retr. ms, Index ms.'],
+ ['Distractor', 'Look-alike documents that are not relevant, added to make retrieval realistically hard.', 'bg_* sample docs.'],
+ ['Sweep / ablation', 'Varying one parameter at a time to see its effect. Core to a technical paper.', 'Benchmark > sweep parameter.']]]
+];
+function renderGloss() {
+  const q = ($('#glossQ').value || '').toLowerCase(); let h = '';
+  for (const [g, items] of GLOSS) {
+    const rows = items.filter(([t, d, a]) => !q || (t + ' ' + d + ' ' + a).toLowerCase().includes(q));
+    if (!rows.length) continue;
+    h += `<div class="card"><h3>${esc(g)}</h3>` + rows.map(([t, d, a]) => `<div style="margin:10px 0"><b>${esc(t)}</b><div>${esc(d)}</div><div class="muted" style="font-size:12px">In this app: ${esc(a)}</div></div>`).join('') + `</div>`;
+  }
+  $('#glossOut').innerHTML = h || '<div class="card muted">No matching terms.</div>';
+}
+$('#glossQ').oninput = renderGloss; renderGloss();
+
+// ---------------------------------------------------------------- init
+(async () => {
+  const s = await api('/api/schema');
+  SCHEMA = s.schema; DEF = s.defaults; PRESETS = s.presets; TYPES = s.rag_types;
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem('raglab_cfg') || '{}'); } catch (e) {}
+  cfg = {...DEF, ...saved};
+  $('#presets').innerHTML = TYPES.map(t => `<button data-p="${t}">${t}</button>`).join('');
+  $('#presets').onclick = e => { const p = e.target.dataset.p; if (!p) return; cfg = {...cfg, ...PRESETS[p]}; buildControls(); markPreset(); save(); };
+  $('#benchTypes').innerHTML = TYPES.map(t => `<label class="flex"><input type="checkbox" value="${t}" checked style="width:auto">${t}</label>`).join('');
+  addSweep('chunk_size', '200,400,800');
+  buildControls(); markPreset();
+  await refreshEval(); await refreshDocs();
+})().catch(e => document.body.insertAdjacentHTML('afterbegin', `<div class="err" style="padding:12px">${esc(e.message)}</div>`));
+</script>
+</body>
+</html>

@@ -1,0 +1,288 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,array,tabularx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\setlist{nosep}
+\newcommand{\hp}[1]{\texttt{#1}}
+
+\title{\textbf{Retrieval-Augmented Generation: A Survey of Techniques\\and a Practical Guide to Hyperparameter Tuning}}
+\author{Draft manuscript}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Retrieval-Augmented Generation (RAG) grounds large language model (LLM) outputs in external knowledge, but the quality of a RAG system depends on many interacting design choices: how documents are chunked, which embedding model and index are used, how many passages are retrieved, whether results are reranked, how the prompt is assembled, and how the generator is decoded. This paper (i) organizes the main RAG techniques into a pipeline-stage taxonomy, from naive RAG to advanced, modular and agentic variants; (ii) catalogs the hyperparameters at every stage, with their typical ranges and failure modes; and (iii) proposes a staged, budget-aware tuning protocol with evaluation metrics, statistical practices and a reporting checklist. We then report a controlled empirical study with an open-source configurable RAG framework on a 124-document corpus with 18 labeled questions (keyword, semantic and multi-hop), comparing six retrieval architectures and sweeping chunking, fusion, BM25, reranking, top-$k$ and graph parameters, with bootstrap confidence intervals. In this small-scale setting a cross-encoder reranker and entity-graph expansion gave the largest gains in evidence recall, hybrid retrieval beat either retriever alone, and many commonly tuned knobs (RRF constant, chunk overlap, BM25 $k_1$/$b$) had no measurable effect. Because the evaluation set is small, most differences are not statistically significant; we state this explicitly and treat the results as a worked example of the protocol, not as general rankings.
+\end{abstract}
+
+\section{Introduction}
+Parametric knowledge in LLMs is static, hard to attribute, and prone to hallucination. Retrieval-augmented generation addresses this by conditioning generation on passages fetched from an external corpus at inference time~\cite{lewis2020rag,guu2020realm,izacard2021fid,borgeaud2022retro}. The original formulation trained a dense retriever and a seq2seq generator jointly; today most deployments combine an off-the-shelf embedding model, a vector or hybrid index, and a frozen instruction-tuned LLM~\cite{gao2023ragsurvey}.
+
+This shift moves the engineering burden from model training to \emph{configuration}. A production RAG pipeline has dozens of tunable parameters, and practitioners often tune them ad hoc. Our contributions are:
+\begin{enumerate}
+  \item A taxonomy of RAG techniques organized by pipeline stage (Section~\ref{sec:techniques}).
+  \item A hyperparameter catalog covering indexing, retrieval, reranking, context construction and generation (Section~\ref{sec:hparams}).
+  \item A staged tuning protocol, with evaluation metrics and reporting guidelines (Sections~\ref{sec:eval}--\ref{sec:protocol}).
+  \item A small, fully reproducible empirical study applying the protocol, with confidence intervals and paired tests, and an honest account of what it can and cannot show (Section~\ref{sec:experiments}).
+\end{enumerate}
+
+\section{Background and Pipeline Overview}
+Given a query $q$ and corpus $\mathcal{D}$, a RAG system retrieves a set $R_k(q)\subset\mathcal{D}$ of $k$ passages and generates an answer
+\begin{equation}
+  p(y\mid q) \;\approx\; \sum_{d\in R_k(q)} p_\eta(d\mid q)\, p_\theta(y\mid q,d),
+\end{equation}
+as in the marginalization view of~\cite{lewis2020rag}. In practice most systems concatenate the top-$k$ passages into a single prompt rather than marginalizing. Figure~\ref{fig:pipeline} shows the stages used throughout this paper.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=7mm, >=Stealth,
+  box/.style={draw, rounded corners, align=center, minimum height=9mm, minimum width=19mm, font=\small, fill=blue!6}]
+  \node[box] (q) {Query\\rewrite};
+  \node[box, right=of q] (r) {Retrieve\\(dense/sparse)};
+  \node[box, right=of r] (rr) {Rerank\\\& filter};
+  \node[box, right=of rr] (c) {Context\\build};
+  \node[box, right=of c] (g) {Generate};
+  \draw[->] (q)--(r); \draw[->] (r)--(rr); \draw[->] (rr)--(c); \draw[->] (c)--(g);
+  \node[box, below=8mm of r, fill=green!8] (i) {Index\\(chunk, embed)};
+  \draw[->] (i)--(r);
+  \draw[->, dashed] (g.south) |- ++(0,-1.7) -| node[pos=.25,above,font=\scriptsize]{iterate / self-critique} (q.south);
+\end{tikzpicture}
+\caption{Stages of a modular RAG pipeline. Dashed edge: iterative and agentic variants loop back to retrieval.}
+\label{fig:pipeline}
+\end{figure}
+
+\section{RAG Techniques}\label{sec:techniques}
+
+\subsection{Paradigms}
+\textbf{Naive RAG} follows index $\rightarrow$ retrieve $\rightarrow$ generate. \textbf{Advanced RAG} adds pre-retrieval (query transformation, better chunking) and post-retrieval (reranking, compression) steps. \textbf{Modular RAG} treats components as swappable modules with routing and fusion~\cite{gao2023ragsurvey}.
+
+\subsection{Indexing and Chunking}
+Fixed-size chunking with overlap is the common baseline. Alternatives include sentence- or paragraph-aware splitting, structure-aware splitting (headings, code blocks, tables), and semantic chunking that splits where adjacent-sentence embedding similarity drops. Hierarchical approaches such as RAPTOR recursively cluster and summarize chunks into a tree so that retrieval can match both fine detail and high-level themes~\cite{sarthi2024raptor}. Small-to-big (``parent document'') retrieval embeds small chunks for precision but returns the enclosing larger span for context.
+
+\subsection{Retrievers}
+\textbf{Sparse} retrieval (BM25~\cite{robertson2009bm25}) matches lexical terms and remains strong on entity-heavy and out-of-domain queries. \textbf{Dense} bi-encoders such as DPR~\cite{karpukhin2020dpr} embed queries and passages into a shared space; \textbf{late-interaction} models such as ColBERT~\cite{khattab2020colbert} keep per-token vectors for finer matching at higher storage cost. Embedding models are commonly compared on MTEB~\cite{muennighoff2023mteb}. \textbf{Hybrid} retrieval fuses sparse and dense rankings, often with reciprocal rank fusion (RRF)~\cite{cormack2009rrf}:
+\begin{equation}
+  \mathrm{RRF}(d)=\sum_{m\in\text{rankers}}\frac{1}{c+\mathrm{rank}_m(d)},
+\end{equation}
+where $c$ (often 60) damps the influence of top ranks. Approximate nearest-neighbour indexes such as HNSW~\cite{malkov2018hnsw} and libraries such as FAISS~\cite{johnson2019faiss} trade recall for latency via their own parameters.
+
+\subsection{Query Transformation}
+HyDE generates a hypothetical answer and embeds it in place of the query~\cite{gao2023hyde}. Rewrite-Retrieve-Read trains or prompts a rewriter to reformulate queries~\cite{ma2023rewrite}. Multi-query expansion and query decomposition retrieve for several sub-queries and merge results; this helps multi-hop questions, which iterative methods such as IRCoT interleave with reasoning~\cite{trivedi2023ircot}.
+
+\subsection{Reranking and Post-Retrieval Processing}
+A cross-encoder reranker scores each (query, passage) pair jointly and reorders a larger candidate pool~\cite{nogueira2019monobert}. This is usually more accurate than bi-encoder scoring but costs one forward pass per candidate. Other steps include deduplication, metadata filtering, context compression, and reordering of passages: LLMs often use information at the start or end of long contexts better than the middle~\cite{liu2024lost}, which motivates placing the strongest evidence at the edges.
+
+\subsection{Adaptive, Corrective and Agentic RAG}
+Self-RAG trains the model to decide when to retrieve and to critique retrieved passages and its own output using reflection tokens~\cite{asai2024selfrag}. FLARE retrieves actively when generation confidence drops~\cite{jiang2023flare}. CRAG evaluates retrieval quality and falls back to other sources, such as web search, when it is poor~\cite{yan2024crag}. GraphRAG builds an entity graph and community summaries to answer corpus-level, global questions~\cite{edge2024graphrag}.
+
+\subsection{Training-Based Integration}
+Beyond prompting, the retriever and generator can be tuned together: REPLUG uses LM feedback to train a black-box-LM retriever~\cite{shi2024replug}, RA-DIT fine-tunes both sides with retrieval-augmented instruction data~\cite{lin2024radit}, and Fusion-in-Decoder encodes passages independently and fuses them in the decoder~\cite{izacard2021fid}. For very long-context models, retrieval and long context are complementary rather than exclusive~\cite{xu2024retrieval}.
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lXX@{}}
+\toprule
+Technique & Primary benefit & Typical cost / risk \\
+\midrule
+Hybrid retrieval + RRF & Robustness across query types & Two indexes to maintain \\
+Cross-encoder reranking & Precision of top results & Added latency per candidate \\
+HyDE / query rewriting & Bridges query--document vocabulary gap & Extra LLM call; may drift from intent \\
+Parent-document retrieval & Precise match with fuller context & Larger prompts \\
+Hierarchical (RAPTOR) & Multi-level, thematic questions & Costly index build \\
+GraphRAG & Corpus-level synthesis & Heavy preprocessing \\
+Self-RAG / CRAG / FLARE & Adaptive retrieval and error recovery & Complexity; multiple LLM calls \\
+\bottomrule
+\end{tabularx}
+\caption{Qualitative trade-offs of common RAG techniques (design-level summary, not measured results).}
+\end{table}
+
+\section{Hyperparameter Catalog}\label{sec:hparams}
+Table~\ref{tab:hp} lists the main tunable parameters. Ranges are \emph{conventional starting regions} drawn from common practice, not recommendations proven optimal; optimal values depend on corpus, query distribution, embedding model and generator.
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l l l X@{}}
+\toprule
+Stage & Hyperparameter & Search region & Notes \\
+\midrule
+Indexing & \hp{chunk\_size} (tokens) & 128--1024 & Small: precise but fragmented; large: diluted embeddings \\
+ & \hp{chunk\_overlap} & 0--20\% of size & Reduces boundary loss; increases index size \\
+ & chunking strategy & fixed / sentence / semantic / structural & Categorical \\
+ & embedding model, dimension & model-dependent & Match language/domain; truncated dims trade quality for memory \\
+\midrule
+Retrieval & \hp{top\_k} & 3--50 & Candidate pool before reranking \\
+ & hybrid weight $\alpha$ or RRF $c$ & $\alpha\in[0,1]$; $c\approx 60$ & Sparse vs.\ dense balance \\
+ & similarity threshold & model-specific & Enables ``no answer'' abstention \\
+ & ANN params (HNSW \hp{M}, \hp{efSearch}) & index-specific & Recall vs.\ latency \\
+ & MMR $\lambda$ & 0--1 & Relevance vs.\ diversity \\
+\midrule
+Reranking & candidate pool, \hp{top\_n} kept & pool 20--100; keep 3--10 & Pool size drives rerank latency \\
+ & reranker model & categorical & Cross-encoder or LLM-based \\
+\midrule
+Context & prompt template, ordering & categorical & Edge placement of best evidence~\cite{liu2024lost} \\
+ & context token budget & model window & Leave room for answer \\
+ & compression ratio & 0--1 & Lossy; verify faithfulness \\
+\midrule
+Generation & temperature, top-$p$ & 0--0.7 & Lower for factual QA \\
+ & \hp{max\_new\_tokens} & task-specific & \\
+ & model size / choice & categorical & Dominant cost factor \\
+\bottomrule
+\end{tabularx}
+\caption{Hyperparameters of a modular RAG pipeline.}
+\label{tab:hp}
+\end{table}
+
+\subsection{Interactions}
+Parameters are coupled. Smaller chunks usually call for a larger \hp{top\_k}; a strong reranker lets retrieval use a larger, cheaper candidate pool with a small \hp{top\_n}; a weaker generator is typically more sensitive to distracting passages, so precision matters more than recall. Because of these couplings, tuning one parameter at a time can mislead, and coordinate descent over stages is only a heuristic.
+
+\section{Evaluation}\label{sec:eval}
+Evaluate retrieval and generation \emph{separately and end-to-end}.
+\begin{itemize}
+  \item \textbf{Retrieval:} Recall@$k$, MRR, nDCG@$k$ against labeled relevant passages.
+  \item \textbf{Generation:} exact match / token F1 where short answers exist; otherwise answer correctness judged against references.
+  \item \textbf{Grounding:} faithfulness (are claims supported by the context?), answer relevance, and context precision/recall. RAGAS provides reference-free LLM-judged versions of these~\cite{es2024ragas}.
+  \item \textbf{System:} latency (p50/p95), token cost per query, index size.
+\end{itemize}
+LLM-as-judge metrics are noisy and can be biased; validate them against a human-labeled subset and fix the judge model and prompt across all trials.
+
+\section{A Staged Tuning Protocol}\label{sec:protocol}
+\paragraph{Step 0: Build the evaluation set.} Collect 100--500 representative queries, split into tune and held-out test sets. Where labeled data is scarce, synthetic questions generated from chunks can bootstrap a tuning set, but the held-out test set should be human-verified because synthetic questions tend to favor the retrieval style used to generate them.
+
+\paragraph{Step 1: Fix a strong baseline.} Choose an embedding model (consult MTEB~\cite{muennighoff2023mteb} for your language/domain, then verify on your data), hybrid retrieval, a moderate chunk size, and a low-temperature generator.
+
+\paragraph{Step 2: Tune retrieval in isolation.} Optimize chunking, embedding, hybrid weight and \hp{top\_k} against retrieval metrics only. This is cheap: no generator calls, and the index can be rebuilt per configuration.
+
+\paragraph{Step 3: Add reranking and context construction.} With retrieval fixed, tune the candidate pool, \hp{top\_n}, ordering and compression, using end-to-end metrics.
+
+\paragraph{Step 4: Tune generation.} Tune the prompt, temperature and model choice, comparing quality against cost and latency.
+
+\paragraph{Step 5: Joint refinement.} Run a final joint search in a narrowed region around the stage-wise optimum.
+
+\subsection{Search Strategy}
+Random search is a strong baseline for hyperparameter optimization because few parameters usually matter much~\cite{bergstra2012random}. Bayesian optimization, for example TPE as implemented in Optuna~\cite{akiba2019optuna}, and early-stopping bandits such as Hyperband~\cite{li2018hyperband} can reduce cost: evaluating a configuration on a small query subset first and promoting only promising ones is a natural fit for RAG. Categorical choices (chunking strategy, reranker) can be encoded directly in these frameworks. Multi-objective search (quality, latency, cost) should report a Pareto front, not a single score.
+
+\subsection{Statistical Practice}
+\begin{itemize}
+  \item Report confidence intervals via bootstrap over queries; with a few hundred queries, differences of one or two points are often within noise.
+  \item Use paired comparisons (same queries across configurations) and paired bootstrap or permutation tests.
+  \item Keep the test set untouched until the final comparison to avoid overfitting to the tuning set; track the number of configurations tried.
+  \item Repeat stochastic components (sampling, LLM judge) with multiple seeds or use temperature 0 where possible.
+\end{itemize}
+
+
+\section{Empirical Study}\label{sec:experiments}
+We applied the protocol to RAG Lab, an open-source configurable framework released alongside this manuscript (all code, data and raw per-question results are in the accompanying repository: \texttt{rag/}, \texttt{scripts/run\_experiments.py}, \texttt{scripts/analyze.py}, \texttt{results/experiments.json}). This section is intentionally modest in scale; Section~\ref{sec:limits} discusses the consequences.
+
+\subsection{Setup}
+\paragraph{Corpus and questions.} The corpus has 124 short Markdown documents (27{,}491 characters in total; 16 hand-written product-support documents plus 108 synthetic look-alike ``distractor'' documents about similarly named fictional companies, which make lexical confusions likely). The evaluation set has 18 questions in three types, six each: \emph{keyword} (exact identifiers such as error codes), \emph{semantic} (paraphrases with little lexical overlap) and \emph{multi-hop} (answer evidence spans two documents).
+
+\paragraph{Systems.} Six architectures: \emph{naive} (dense only), \emph{sparse} (BM25), \emph{hybrid} (dense + BM25 fused with RRF, $c{=}60$), \emph{hybrid + rerank}, \emph{graph} (chunk--entity graph with personalized PageRank, a local-search variant, not full GraphRAG~\cite{edge2024graphrag}), and \emph{advanced} (multi-query, rerank, graph fusion, MMR and neighbour-chunk expansion). Embedders: TF-IDF+LSA (256-d, fitted on the corpus), \texttt{all-MiniLM-L6-v2} and \texttt{BAAI/bge-small-en-v1.5}. Rerankers: an offline lexical reranker (idf-weighted coverage plus bigram and proximity features) and the cross-encoder \texttt{ms-marco-MiniLM-L-6-v2}. Default settings: recursive chunking of 400 characters with 50 overlap, top-$k{=}4$, candidate pool 20, BM25 $k_1{=}1.5$, $b{=}0.75$. Unless stated, hyperparameters are varied one at a time with BGE-small as the embedder.
+
+\paragraph{Metrics.} \emph{Hit@4} (any gold document in the top 4), \emph{Complete} (all gold documents retrieved; the multi-hop metric), \emph{MRR}, and \emph{Context Recall}: the fraction of gold evidence strings present in the final context passed to the generator, which is independent of chunking. We evaluate retrieval only: no LLM generator was used, so we make no claims about answer accuracy or faithfulness. Confidence intervals use 10{,}000 bootstrap resamples over questions; comparisons are paired.
+
+\subsection{Architectures}
+Table~\ref{tab:arch} shows the main comparison. Hybrid retrieval improved over both dense-only and sparse-only retrieval (Context Recall 0.82 vs.\ 0.75 and 0.71), consistent with the complementary strengths of lexical and semantic matching discussed in Section~\ref{sec:techniques}; the breakdown by question type (Table~\ref{tab:type}) shows why: BM25 solves all keyword questions but only a third of semantic ones, while dense retrieval is weaker on exact identifiers. The cross-encoder reranker and the entity-graph retriever were the strongest (Context Recall 0.94 each). The graph method obtained the best score on multi-hop questions (1.00), where following shared entities links the two evidence documents, but note the caveat below on how its defaults were chosen. The lexical reranker and the default ``advanced'' preset did \emph{not} improve on plain hybrid retrieval; with a lexical reranker the full pipeline was worse than hybrid by about 0.08 in point estimate. Adding more components is therefore not automatically beneficial.
+
+\input{tables_arch}
+
+\paragraph{Statistical caution.} Table~\ref{tab:paired} shows paired differences from the hybrid baseline. Only graph retrieval had a confidence interval excluding zero ($+0.12$, $[+0.02,+0.25]$), and its unadjusted $p=0.051$ would not survive correction for the six comparisons made. With 18 questions, a single question changes a mean by 0.056, and the intervals in Table~\ref{tab:arch} overlap substantially. The data therefore support only coarse conclusions: the cross-encoder and graph variants \emph{appear} better than hybrid, and none of the observed differences is conclusive.
+
+\subsection{Embedding model}
+Table~\ref{tab:emb} shows that neural embeddings help semantic questions: with TF-IDF+LSA, hybrid and naive retrieval collapse onto BM25-like behaviour (0.71), while MiniLM and BGE give 0.82 for hybrid. Which neural model is better depends on the architecture (BGE is better for graph retrieval, 0.94 vs.\ 0.83; they tie for hybrid), a reminder that embedder choice should be tuned in the full pipeline and not in isolation.
+
+\subsection{Hyperparameter sweeps}
+Table~\ref{tab:sweeps} reports one-factor sweeps. Findings:
+\begin{itemize}
+  \item \textbf{Chunk size} mattered only when chunks were smaller than the evidence: at 100 characters Context Recall fell to 0.51 (evidence strings were split across chunks), 200 gave 0.77, and 400--1600 were identical (0.82). This is partly an artefact of the corpus: documents are short (median under 250 characters), so chunks of 400+ characters are whole documents. Chunk overlap (0, 25, 50, 100) and chunking strategy (fixed, recursive, sentence, semantic, parent--child) produced the same Context Recall (0.82) and MRR within 0.02. We expect these parameters to matter far more on long documents; this corpus cannot show it.
+  \item \textbf{top-$k$} was the most influential generic knob: Context Recall rose monotonically from 0.56 ($k{=}1$) to 0.88 ($k{=}12$), at the cost of larger contexts. This is the recall--precision--context-length trade-off from Section~\ref{sec:hparams}. Candidate pool size had little effect for 20--100, and the smallest pool (5) was nominally the best, probably noise.
+  \item \textbf{Fusion.} The RRF constant $c\in\{1,10,60,200\}$ made no difference. For weighted fusion, balanced weights ($\alpha\in[0.5,0.75]$) were best (0.82); either extreme was worse (0.66 sparse-only after normalisation, 0.75 dense-only), supporting hybrid retrieval over a single retriever.
+  \item \textbf{BM25} $k_1$ and $b$ (Table~\ref{tab:bm25}) changed MRR by at most 0.06 and left Hit, Complete and Context Recall unchanged; with 18 questions we cannot distinguish this from noise. Default values are adequate here.
+  \item \textbf{Graph.} Adding one hop of entity expansion lifted Complete from 0.72 to 0.94; further hops did not help (3 hops: 0.83, likely from hub-entity noise). Setting the rare-entity idf power to 0 gave a perfect score here, which is not the framework default and may reflect the corpus' entity structure.
+\end{itemize}
+
+\subsection{Ablation of the advanced pipeline}
+Table~\ref{tab:abl} removes one component at a time. Removing the reranker or replacing multi-query with HyDE improved the point estimates by 0.08--0.11 (intervals touch zero); removing the graph step, MMR, the neighbour window or the query transform had \emph{no} effect on any metric, so on this corpus they are inert, and contextual compression sharply \emph{reduced} Context Recall ($-0.26$, CI $[-0.44,-0.10]$), the one effect with an interval clearly excluding zero. Compression discards sentences judged low-overlap with the query, and thereby discards evidence needed for paraphrased questions; if used, it should be validated on recall of gold evidence.
+
+\begin{table}[!htbp]\centering\small
+\caption{Summary of tuning outcomes on this corpus.}
+\begin{tabularx}{\textwidth}{@{}lX@{}}\toprule
+Effect on Context Recall & Parameters / components \\\midrule
+Large, clear & Compression (harmful); chunk size below evidence length (harmful); top-$k$ \\
+Plausible, not conclusive & Cross-encoder rerank, graph expansion (helpful); hybrid over single retriever (helpful); lexical rerank (slightly harmful) \\
+None detected & RRF $c$, chunk overlap, chunking strategy, BM25 $k_1/b$, MMR, neighbour window, candidate pool $\geq$20 \\\bottomrule
+\end{tabularx}
+\end{table}
+
+\input{tables_rest}
+\clearpage
+
+\subsection{Threats to validity}\label{sec:limits}
+\begin{itemize}
+  \item \textbf{Small evaluation set.} 18 questions give wide intervals; many comparisons are within noise and we corrected for none. The results are a demonstration of the protocol, not rankings of methods.
+  \item \textbf{Tuned defaults.} The framework documentation states that the \emph{graph} defaults were tuned on this same question set; the graph results are therefore optimistic (selection on the test set), exactly the leakage Section~\ref{sec:protocol} warns against. A held-out set is required before claiming graph retrieval beats hybrid.
+  \item \textbf{Synthetic, short-document corpus.} Distractors were generated from templates and documents are short, which neutralises chunking. The 16 hand-written documents and questions were authored by the framework's developers.
+  \item \textbf{Retrieval only.} No LLM generation or answer-quality judgment was run, and the HyDE and multi-query transforms used offline heuristics (HyDE reduces to pseudo-relevance feedback) rather than an LLM, so they under-represent the published methods~\cite{gao2023hyde}.
+  \item \textbf{Single run, one machine.} Latency is a single warm run on a laptop CPU and is only indicative (e.g.\ BM25 under 1\,ms, hybrid with neural embeddings about 60\,ms, cross-encoder rerank about 190\,ms, graph about 215\,ms, advanced about 370\,ms). Retrieval metrics are deterministic.
+  \item \textbf{Small models.} Only small open embedders and one cross-encoder were tested.
+\end{itemize}
+
+\section{Practical Recommendations}
+The following are heuristics consistent with the literature surveyed above and with the (small) study in Section~\ref{sec:experiments}; validate them on your own data:
+\begin{enumerate}
+  \item Start with hybrid retrieval and add a cross-encoder reranker before investing in complex agentic loops.
+  \item Tune chunking and \hp{top\_k} first; they usually affect retrieval recall most directly.
+  \item Retrieve wide, rerank narrow: a large candidate pool followed by a small \hp{top\_n} limits distraction in the prompt.
+  \item Add a similarity threshold or a verification step so the system can say ``not found''.
+  \item Place the strongest evidence at the start or end of the context~\cite{liu2024lost}.
+  \item Verify that each added component pays for itself: in our study, a lexical reranker and contextual compression lowered evidence recall, and several advanced components changed nothing.
+  \item Re-tune when the corpus, embedding model, or generator changes; optimal settings do not transfer reliably.
+\end{enumerate}
+
+\section{Reproducibility Checklist}
+Report: corpus and preprocessing; chunker and parameters; embedding model and version; index type and ANN settings; retriever fusion settings; reranker; full prompt template; generator model, version and decoding settings; evaluation set construction and size; metric definitions and judge model/prompt; search method and budget (number of trials); confidence intervals; and latency/cost measurements with hardware.
+
+\section{Limitations}
+The empirical study is small (124 documents, 18 questions, retrieval-only, one machine) and its findings should not be generalized; larger, held-out, human-labeled benchmarks and end-to-end generation metrics are needed. The hyperparameter regions in Table~\ref{tab:hp} are conventional starting points, not results of this study. The field moves quickly and the cited list is not exhaustive; relative performance of techniques is dataset- and model-dependent. LLM-judged metrics carry known biases.
+
+\section{Conclusion}
+RAG quality is determined as much by configuration as by model choice. A staged protocol---fix evaluation, tune retrieval cheaply in isolation, then add reranking, context and generation, and finish with a narrow joint search---with paired statistics and honest reporting offers a reproducible path to better systems. Our small study illustrates the protocol and shows that components often assumed helpful (compression, lexical reranking, extra query transforms) can be neutral or harmful, while hybrid retrieval, cross-encoder reranking and entity-graph expansion looked promising. Larger studies with held-out data and end-to-end answer metrics are the necessary next step.
+
+\begin{thebibliography}{99}\small
+\bibitem{lewis2020rag} P.~Lewis et al. Retrieval-augmented generation for knowledge-intensive NLP tasks. \emph{NeurIPS}, 2020. arXiv:2005.11401.
+\bibitem{guu2020realm} K.~Guu et al. REALM: Retrieval-augmented language model pre-training. \emph{ICML}, 2020. arXiv:2002.08909.
+\bibitem{izacard2021fid} G.~Izacard and E.~Grave. Leveraging passage retrieval with generative models for open-domain question answering. \emph{EACL}, 2021. arXiv:2007.01282.
+\bibitem{borgeaud2022retro} S.~Borgeaud et al. Improving language models by retrieving from trillions of tokens. \emph{ICML}, 2022. arXiv:2112.04426.
+\bibitem{gao2023ragsurvey} Y.~Gao et al. Retrieval-augmented generation for large language models: A survey. arXiv:2312.10997, 2023.
+\bibitem{sarthi2024raptor} P.~Sarthi et al. RAPTOR: Recursive abstractive processing for tree-organized retrieval. \emph{ICLR}, 2024. arXiv:2401.18059.
+\bibitem{robertson2009bm25} S.~Robertson and H.~Zaragoza. The probabilistic relevance framework: BM25 and beyond. \emph{Foundations and Trends in IR}, 3(4), 2009.
+\bibitem{karpukhin2020dpr} V.~Karpukhin et al. Dense passage retrieval for open-domain question answering. \emph{EMNLP}, 2020. arXiv:2004.04906.
+\bibitem{khattab2020colbert} O.~Khattab and M.~Zaharia. ColBERT: Efficient and effective passage search via contextualized late interaction over BERT. \emph{SIGIR}, 2020. arXiv:2004.12832.
+\bibitem{muennighoff2023mteb} N.~Muennighoff et al. MTEB: Massive text embedding benchmark. \emph{EACL}, 2023. arXiv:2210.07316.
+\bibitem{cormack2009rrf} G.~Cormack, C.~Clarke, S.~Buettcher. Reciprocal rank fusion outperforms Condorcet and individual rank learning methods. \emph{SIGIR}, 2009.
+\bibitem{malkov2018hnsw} Y.~Malkov and D.~Yashunin. Efficient and robust approximate nearest neighbor search using hierarchical navigable small world graphs. \emph{IEEE TPAMI}, 2020. arXiv:1603.09320.
+\bibitem{johnson2019faiss} J.~Johnson, M.~Douze, H.~J\'egou. Billion-scale similarity search with GPUs. \emph{IEEE Trans.\ Big Data}, 2019. arXiv:1702.08734.
+\bibitem{gao2023hyde} L.~Gao et al. Precise zero-shot dense retrieval without relevance labels. \emph{ACL}, 2023. arXiv:2212.10496.
+\bibitem{ma2023rewrite} X.~Ma et al. Query rewriting for retrieval-augmented large language models. \emph{EMNLP}, 2023. arXiv:2305.14283.
+\bibitem{trivedi2023ircot} H.~Trivedi et al. Interleaving retrieval with chain-of-thought reasoning for knowledge-intensive multi-step questions. \emph{ACL}, 2023. arXiv:2212.10509.
+\bibitem{nogueira2019monobert} R.~Nogueira and K.~Cho. Passage re-ranking with BERT. arXiv:1901.04085, 2019.
+\bibitem{liu2024lost} N.~Liu et al. Lost in the middle: How language models use long contexts. \emph{TACL}, 2024. arXiv:2307.03172.
+\bibitem{asai2024selfrag} A.~Asai et al. Self-RAG: Learning to retrieve, generate, and critique through self-reflection. \emph{ICLR}, 2024. arXiv:2310.11511.
+\bibitem{jiang2023flare} Z.~Jiang et al. Active retrieval augmented generation. \emph{EMNLP}, 2023. arXiv:2305.06983.
+\bibitem{yan2024crag} S.-Q.~Yan et al. Corrective retrieval augmented generation. arXiv:2401.15884, 2024.
+\bibitem{edge2024graphrag} D.~Edge et al. From local to global: A graph RAG approach to query-focused summarization. arXiv:2404.16130, 2024.
+\bibitem{shi2024replug} W.~Shi et al. REPLUG: Retrieval-augmented black-box language models. \emph{NAACL}, 2024. arXiv:2301.12652.
+\bibitem{lin2024radit} X.~V.~Lin et al. RA-DIT: Retrieval-augmented dual instruction tuning. \emph{ICLR}, 2024. arXiv:2310.01352.
+\bibitem{xu2024retrieval} P.~Xu et al. Retrieval meets long context large language models. \emph{ICLR}, 2024. arXiv:2310.03025.
+\bibitem{es2024ragas} S.~Es et al. RAGAS: Automated evaluation of retrieval augmented generation. \emph{EACL (Demos)}, 2024. arXiv:2309.15217.
+\bibitem{bergstra2012random} J.~Bergstra and Y.~Bengio. Random search for hyper-parameter optimization. \emph{JMLR}, 13, 2012.
+\bibitem{akiba2019optuna} T.~Akiba et al. Optuna: A next-generation hyperparameter optimization framework. \emph{KDD}, 2019. arXiv:1907.10902.
+\bibitem{li2018hyperband} L.~Li et al. Hyperband: A novel bandit-based approach to hyperparameter optimization. \emph{JMLR}, 18, 2018. arXiv:1603.06560.
+\end{thebibliography}
+\end{document}

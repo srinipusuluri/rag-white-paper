@@ -1,0 +1,22 @@
+[
+ {"question":"What does error E-4471 mean?","type":"keyword","relevant_docs":["error_codes.md"],"evidence":["Battery controller handshake failed"],"answers":["handshake failed"]},
+ {"question":"How do I resolve E-5023?","type":"keyword","relevant_docs":["error_codes.md"],"evidence":["Reinstall firmware from the support portal"],"answers":["reinstall firmware"]},
+ {"question":"Which heart-rate sensor model does the Pulse use?","type":"keyword","relevant_docs":["pulse_watch.md"],"evidence":["HR-220"],"answers":["HR-220"]},
+ {"question":"Orbital Care+ price","type":"keyword","relevant_docs":["warranty.md"],"evidence":["49 euros per year"],"answers":["49 euros"]},
+ {"question":"What is the refund window at Orbit Optics?","type":"keyword","relevant_docs":["orbit_optics_returns.md"],"evidence":["within 14 days of delivery"],"answers":["14 days"]},
+ {"question":"What operating system runs on the Pulse?","type":"keyword","relevant_docs":["pulse_watch.md"],"evidence":["OrbitOS 3"],"answers":["OrbitOS 3"]},
+
+ {"question":"How do I get my money back for a gadget I don't like?","type":"semantic","relevant_docs":["refund_policy.md"],"evidence":["within 30 days of delivery for a full reimbursement"],"answers":["30 days"]},
+ {"question":"My smartwatch is dead and will not boot, what should I do?","type":"semantic","relevant_docs":["troubleshooting.md"],"evidence":["clean the charging contacts with a dry cloth"],"answers":["clean the charging contacts"]},
+ {"question":"How long until my order shows up at my door?","type":"semantic","relevant_docs":["shipping.md"],"evidence":["4-7 business days"],"answers":["4-7 business days"]},
+ {"question":"Is my fitness information uploaded to the internet automatically?","type":"semantic","relevant_docs":["privacy.md"],"evidence":["Cloud sync is opt-in"],"answers":["opt-in","on the device"]},
+ {"question":"What can I do with devices I no longer use?","type":"semantic","relevant_docs":["sustainability.md"],"evidence":["send in old devices for free"],"answers":["send in old devices","10 percent discount"]},
+ {"question":"Will the company fix my phone if I drop it and crack the display?","type":"semantic","relevant_docs":["warranty.md"],"evidence":["Accidental damage, such as drops and cracked screens, is not covered"],"answers":["not covered"]},
+
+ {"question":"Where did the founder of the company that acquired Zentrix Labs go to university?","type":"multihop","relevant_docs":["company_orbital.md","people_okonkwo.md"],"evidence":["acquired Zentrix Labs","University of Porto"],"answers":["University of Porto"]},
+ {"question":"Which investor backs the startup created by the person who started Zentrix Labs?","type":"multihop","relevant_docs":["zentrix.md","people_valkov.md"],"evidence":["started by Dmitri Valkov","funded by Northwind Capital"],"answers":["Northwind Capital"]},
+ {"question":"Who manages the firm that funds the startup created by Zentrix Labs' founder?","type":"multihop","relevant_docs":["zentrix.md","people_valkov.md","northwind.md"],"evidence":["started by Dmitri Valkov","funded by Northwind Capital","managed by Ingrid Solheim"],"answers":["Ingrid Solheim"]},
+ {"question":"Which former employer do the CTO of Kestrel Power and the founder of Orbital Gadgets have in common?","type":"multihop","relevant_docs":["kestrel.md","people_okonkwo.md"],"evidence":["Aino Laakso, who previously worked at Helio Systems","led the hardware team at Helio Systems"],"answers":["Helio Systems"]},
+ {"question":"Which controller made by the company Orbital Gadgets bought powers the Pulse watch?","type":"multihop","relevant_docs":["company_orbital.md","zentrix.md"],"evidence":["acquired Zentrix Labs","VoltMind controller"],"answers":["VoltMind"]},
+ {"question":"In which city is the headquarters of the investor in the company founded by Zentrix Labs' creator?","type":"multihop","relevant_docs":["zentrix.md","people_valkov.md","northwind.md"],"evidence":["started by Dmitri Valkov","funded by Northwind Capital","headquartered in Oslo"],"answers":["Oslo"]}
+]

@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+results/server.log
+.DS_Store
+*.aux
+*.log
+*.out
+enterprise-ai-research-ideas.html
