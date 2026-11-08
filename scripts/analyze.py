@@ -144,7 +144,7 @@ for e in R["E6_adv"]:
     tb(f"{e['name']} & {f(arr(e,'hit').mean())} & {f(arr(e,'complete').mean())} & {f(arr(e,'ctx_recall').mean())} & {d:+.2f} [{lo:+.2f}, {hi:+.2f}] \\\\")
 tb(r"\bottomrule\end{tabular}\end{table}")
 
-(ROOT / "tables.tex").write_text("\n".join(out))
+(ROOT / "paper" / "tables.tex").write_text("\n".join(out))
 # plain-text summary for sanity checks
 print("n tables:", sum(s.startswith(r"\begin{table}") for s in out))
 for key, lab in archs:
@@ -154,5 +154,5 @@ for key, lab in archs:
 # split into the two LaTeX include files used by the paper
 import re
 tabs = re.findall(r"\\begin\{table\}.*?\\end\{table\}", "\n".join(out), flags=re.S)
-(ROOT / "tables_arch.tex").write_text("\n".join(tabs[:4]))
-(ROOT / "tables_rest.tex").write_text("\n".join(tabs[4:]))
+(ROOT / "paper" / "tables_arch.tex").write_text("\n".join(tabs[:4]))
+(ROOT / "paper" / "tables_rest.tex").write_text("\n".join(tabs[4:]))
