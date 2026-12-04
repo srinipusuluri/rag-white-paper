@@ -67,3 +67,9 @@ retrieval latency, index build time. Per-question-type breakdown included.
 - Graph entities come from a capitalisation heuristic, not an NER/LLM extractor; there are no community summaries
   (this is GraphRAG-style *local* search via personalised PageRank, not the full Microsoft GraphRAG).
 - Latencies are single warm runs on one machine; repeat for stable timings.
+
+---
+
+## 📬 Connect with me
+
+Suggestions, questions or job opportunities? Reach me on LinkedIn: **[Srinivasa Pusuluri](https://www.linkedin.com/in/pusulurisrinivasa/)**
