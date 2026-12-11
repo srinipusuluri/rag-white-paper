@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG White Paper &amp; RAG Lab</title>
+<meta name="description" content="Companion repository for the technical paper &quot;Retrieval-Augmented Generation: A Survey of Techniques and a Practical Guide to Hyperparameter Tuning&quot;, plus RAG Lab, the framework used to run the compar">
+<meta property="og:title" content="RAG White Paper &amp; RAG Lab">
+<meta property="og:description" content="Companion repository for the technical paper &quot;Retrieval-Augmented Generation: A Survey of Techniques and a Practical Guide to Hyperparameter Tuning&quot;, plus RAG Lab, the framework used to run the compar">
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#14172b;--mut:#5b6178;--line:#e3e6f0;--acc:#4f46e5;--acc2:#06b6d4;--code:#f0f2fa}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1020;--card:#161a30;--ink:#eef0ff;--mut:#9aa1c4;--line:#262c4d;--acc:#818cf8;--acc2:#22d3ee;--code:#1e2442}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+.top{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;padding:18px 20px}
+.top .in{max-width:980px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.top a{color:#fff;text-decoration:none;font-weight:600}
+.btn{background:rgba(255,255,255,.2);padding:8px 14px;border-radius:10px}
+main{max-width:980px;margin:24px auto 60px;padding:0 16px}
+article{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px clamp(18px,4vw,44px);overflow-wrap:anywhere}
+.note{font-size:14px;color:var(--mut);margin:0 0 18px;padding:10px 14px;border:1px dashed var(--line);border-radius:10px}
+h1,h2,h3{line-height:1.25}h1{font-size:clamp(26px,4vw,38px);margin-top:0}h2{margin-top:2em;padding-bottom:.3em;border-bottom:1px solid var(--line)}
+a{color:var(--acc)}img{max-width:100%;height:auto;border-radius:8px}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%}th,td{border:1px solid var(--line);padding:7px 12px;text-align:left;vertical-align:top}th{background:var(--code)}
+code{background:var(--code);padding:.12em .4em;border-radius:6px;font-size:.92em}
+pre{background:var(--code);padding:14px 16px;border-radius:12px;overflow-x:auto;line-height:1.45}pre code{background:none;padding:0}
+blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid var(--acc);color:var(--mut)}
+footer{text-align:center;color:var(--mut);font-size:14px;padding:0 20px 40px}footer a{color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="top"><div class="in"><a href="https://srinipusuluri.github.io/srini-ai-repo/">← All Srini's AI repositories</a><a class="btn" href="https://github.com/srinipusuluri/rag-white-paper" target="_blank" rel="noopener">View on GitHub ↗</a></div></div>
+<main>
+<article>
+<p class="note">This page is the project overview, generated from the repository README. Source code and full details are in the <a href="https://github.com/srinipusuluri/rag-white-paper" target="_blank" rel="noopener">GitHub repo</a>.</p>
+<h1 id="rag-white-paper-rag-lab">RAG White Paper &amp; RAG Lab</h1>
+<p>Companion repository for the technical paper <strong>"Retrieval-Augmented Generation: A Survey of Techniques and a Practical
+Guide to Hyperparameter Tuning"</strong>, plus <strong>RAG Lab</strong>, the framework used to run the comparisons.</p>
+<h2 id="contents">Contents</h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="paper/rag_tuning.pdf"><code>paper/rag_tuning.pdf</code></a></td>
+<td>The paper (PDF). LaTeX sources are alongside (<code>rag_tuning.tex</code>, <code>tables*.tex</code>).</td>
+</tr>
+<tr>
+<td><code>rag/</code>, <code>server.py</code>, <code>static/</code></td>
+<td>RAG Lab: pipelines, FastAPI server and browser UI</td>
+</tr>
+<tr>
+<td><code>data/</code></td>
+<td>Sample corpus (hand-written docs + generated distractors) and evaluation set</td>
+</tr>
+<tr>
+<td><code>scripts/</code></td>
+<td>Distractor-document generator</td>
+</tr>
+<tr>
+<td><code>results/</code></td>
+<td>Saved benchmark outputs (JSON)</td>
+</tr>
+</tbody>
+</table>
+<p>Build the paper: <code>cd paper &amp;&amp; pdflatex rag_tuning.tex</code> (run twice).</p>
+<h2 id="rag-types-compared">RAG types compared</h2>
+<p>Naive (dense), sparse (BM25), hybrid (dense+BM25 with RRF/weighted fusion), hybrid + re-ranking, graph RAG
+(entity graph + personalised PageRank), and advanced (query rewriting, graph fusion, re-ranking, MMR, context expansion).
+The UI exposes every hyper-parameter (chunking, embedding model, fusion, re-ranker, graph, generation) and a built-in
+Glossary tab explains the terminology.</p>
+<hr />
+<h1 id="rag-lab">RAG Lab</h1>
+<p>Configurable RAG research framework with a browser UI for every hyper-parameter, built to produce
+comparison tables (naive / sparse / hybrid / hybrid+rerank / graph / advanced) for a technical paper.</p>
+<h2 id="run">Run</h2>
+<pre><code>python3 -m venv .venv &amp;&amp; .venv/bin/pip install -r requirements.txt
+.venv/bin/python server.py        # http://127.0.0.1:8000
+</code></pre>
+<p>Optional: <code>pip install sentence-transformers</code> for <code>st:*</code> embeddings and <code>ce:*</code> cross-encoder re-rankers.
+API back-ends: set <code>ANTHROPIC_API_KEY</code> / <code>OPENAI_API_KEY</code>, or run Ollama locally.</p>
+<h2 id="what-you-can-control-all-generated-from-ragconfigpy-schema">What you can control (all generated from <code>rag/config.py</code> SCHEMA)</h2>
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Knobs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chunking</td>
+<td>strategy (fixed, recursive, sentence, semantic, parent_child), size, overlap, parent size, semantic threshold</td>
+</tr>
+<tr>
+<td>Embedding</td>
+<td>hashing, tfidf_lsa, <code>st:&lt;any sentence-transformers id&gt;</code>, <code>openai:&lt;model&gt;</code>, <code>ollama:&lt;model&gt;</code>, dimension</td>
+</tr>
+<tr>
+<td>Retrieval</td>
+<td>top-k, candidate pool, BM25 k1/b, fusion (RRF / weighted), alpha, RRF k</td>
+</tr>
+<tr>
+<td>Re-ranking</td>
+<td>lexical (offline), <code>ce:&lt;cross-encoder&gt;</code>, LLM scoring</td>
+</tr>
+<tr>
+<td>Graph</td>
+<td>hops, seed chunks, PageRank damping, rare-entity (idf) power, graph weight</td>
+</tr>
+<tr>
+<td>Advanced</td>
+<td>query transform (multi-query, HyDE, decompose), # variants, rerank, graph fusion, MMR λ, context window, compression</td>
+</tr>
+<tr>
+<td>Generation</td>
+<td>extractive / Anthropic / OpenAI / Ollama, model, temperature, max tokens, system prompt</td>
+</tr>
+</tbody>
+</table>
+<h2 id="workflow-for-the-paper">Workflow for the paper</h2>
+<ol>
+<li><strong>Corpus &amp; Eval set</strong> tab: load the sample (16 hand-written docs + ~108 generated look-alike distractors,
+   18 questions: keyword / semantic / multi-hop) or upload your own docs and an eval JSON.</li>
+<li><strong>Playground</strong>: inspect a query; "Compare all 6" shows each architecture's contexts, scores and pipeline trace.</li>
+<li><strong>Benchmark</strong>: pick RAG types + sweep any parameters (e.g. chunk_size 200,400,800 × embed_model).</li>
+<li>Export a full Markdown report, LaTeX (booktabs) table, CSV or raw JSON. Raw results also land in <code>results/</code>.</li>
+</ol>
+<h2 id="metrics">Metrics</h2>
+<p>Hit@k, DocRec, Complete (all gold docs retrieved - the multi-hop metric), MRR, nDCG, <strong>CtxRec</strong> (gold evidence
+strings present in the final context; independent of chunking), CtxPrec, AnsAcc (generation), context size,
+retrieval latency, index build time. Per-question-type breakdown included.</p>
+<h2 id="caveats-read-before-citing-numbers">Caveats (read before citing numbers)</h2>
+<ul>
+<li>The sample set is tiny (18 questions) and synthetic; the graph defaults were tuned on it. Use it to validate the
+  framework, then evaluate on your own corpus (and larger sets) for publishable claims. Report confidence intervals.</li>
+<li>Offline fallbacks: without an LLM, multi-query/HyDE/decompose use heuristics (HyDE = pseudo-relevance feedback), and
+  the extractive generator just selects overlapping sentences, so AnsAcc is only meaningful with a real LLM.</li>
+<li><code>tfidf_lsa</code> / <code>hashing</code> are lexical-ish; paraphrase (semantic) questions need neural embeddings (<code>st:*</code>).</li>
+<li>Graph entities come from a capitalisation heuristic, not an NER/LLM extractor; there are no community summaries
+  (this is GraphRAG-style <em>local</em> search via personalised PageRank, not the full Microsoft GraphRAG).</li>
+<li>Latencies are single warm runs on one machine; repeat for stable timings.</li>
+</ul>
+<hr />
+<h2 id="connect-with-me">📬 Connect with me</h2>
+<p>Suggestions, questions or job opportunities? Reach me on LinkedIn: <strong><a href="https://www.linkedin.com/in/pusulurisrinivasa/">Srinivasa Pusuluri</a></strong></p>
+</article>
+</main>
+<footer>By <a href="https://github.com/srinipusuluri">Srini Pusuluri</a> · <a href="https://www.linkedin.com/in/pusulurisrinivasa">LinkedIn</a></footer>
+</body>
+</html>
